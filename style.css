@@ -67,8 +67,10 @@ body[data-stage="5"] { --bg1: #5c1a2b; --bg2: #d8572a; }
 body[data-stage="6"] { --bg1: #6a1b3a; --bg2: #f28f3b; }
 body[data-stage="7"] { --bg1: #7a102c; --bg2: #ffb703; }
 body:not([data-stage="0"]):not([data-stage="1"]) #bg { animation: drift 10s ease-in-out infinite alternate; }
+/* 79回目：流れの中の緑（#06d6a0）を桃（#ff6fae）に（持ち主「帯にマッチする色を」＝赤い帯〈段階7の --bg1〉の上に緑が来ると
+   クリスマスの組み合わせに見えた）。替えたのは背景のこの1色だけ（段階7の印・10コンボ・S の札・紙吹雪の緑はそのまま） */
 body[data-stage="6"] #bg, body[data-stage="7"] #bg {
-  background: linear-gradient(120deg, #ff4d6d, #ffb703, #06d6a0, #4cc9f0, #b388ff, #ff4d6d);
+  background: linear-gradient(120deg, #ff4d6d, #ffb703, #ff6fae, #4cc9f0, #b388ff, #ff4d6d);
   background-size: 400% 400%;
   animation: drift 6s linear infinite alternate;
   filter: saturate(0.85) brightness(0.75);
@@ -111,10 +113,11 @@ body[data-motion="low"] .lantern { animation: none; }
 /* ---- 画面 ---- */
 #app {
   max-width: 720px; margin: 0 auto; min-height: 100%;
-  padding: 52px 16px calc(var(--dock-h) + 24px + env(safe-area-inset-bottom));
+  padding: 52px 16px calc(var(--dock-h) + var(--dock-over, 0px) + 24px + env(safe-area-inset-bottom));
 }
-/* 自動でスクロールするとき（解説を出す・フォーカスを移す）、下の帯に隠れない所で止める */
-html { scroll-padding-bottom: calc(var(--dock-h) + 28px + env(safe-area-inset-bottom)); }
+/* 自動でスクロールするとき（解説を出す・フォーカスを移す）、下の帯に隠れない所で止める。
+   --dock-over＝ハッピーの頭が帯の上へ出る分（79回目・結果画面だけ）＝いちばん下まで送ってもボタンが頭の下に入らない */
+html { scroll-padding-bottom: calc(var(--dock-h) + var(--dock-over, 0px) + 28px + env(safe-area-inset-bottom)); }
 
 /* ---- 下の帯（15回目）：ハッピー・吹き出し・大きな文字の置き場 ----
    画面の下に固定し、中身（問題・選択肢・解説・ボタン）はこの帯より上に見える。帯は不透明なので、
@@ -437,6 +440,7 @@ body[data-motion="low"] .festival-banner { animation: none; }
 
 /* ---- 結果 ---- */
 .result-title { text-align: center; font-size: 2rem; margin-top: 0.6em; }
+.result-title:focus { outline: none; } /* 78回目：開いたときのフォーカスの置き場（押せる物ではないので枠は出さない） */
 .result-list {
   display: grid; grid-template-columns: auto auto; gap: 8px 20px; justify-content: center;
   background: var(--card); color: var(--card-ink); border-radius: var(--radius); padding: 18px; font-size: 1.15rem;
@@ -452,12 +456,19 @@ body[data-motion="low"] .festival-banner { animation: none; }
   display: inline-block; font-size: 0.8rem; margin-top: 4px; padding: 2px 10px; border-radius: 10px;
   background: #7a102c; color: #fff; text-shadow: none;
 }
+/* 78回目：光る帯の白い字は、金色の所で 2.19・光の通る淡い黄色の所で 1.12 しか差がなく読みにくかった
+   （帯の色が青〜金〜淡い黄色と動くので、字の色を1つに替えても全部の色には足りない）。
+   帯と光はそのまま、白い字に段階のバッジと同じ濃い縁（#3a0d1c・白との差 16.7）を回し、点数の字を大きく太く */
 .result-best.new-best {
   font-size: 1.35rem; color: #fff; padding: 10px 14px; margin: 14px 0; border-radius: 14px;
   background: linear-gradient(100deg, #2f6f8f 0%, #e0a526 45%, #fff3b0 50%, #e0a526 55%, #2f6f8f 100%);
-  background-size: 250% 100%; text-shadow: 0 1px 0 #7a102c;
+  background-size: 250% 100%;
+  /* 縁は 1.5px（2px では星の先がギザつき、点数の数字どうしの縁がつながった） */
+  text-shadow: -1.5px -1.5px 0 #3a0d1c, 0 -1.5px 0 #3a0d1c, 1.5px -1.5px 0 #3a0d1c, -1.5px 0 0 #3a0d1c, 1.5px 0 0 #3a0d1c,
+    -1.5px 1.5px 0 #3a0d1c, 0 1.5px 0 #3a0d1c, 1.5px 1.5px 0 #3a0d1c, 0 3px 4px rgba(0, 0, 0, 0.5);
   animation: shine 1.6s linear infinite;
 }
+.result-best.new-best .best-diff { font-size: 1.2rem; font-weight: 900; letter-spacing: 0.08em; }
 .result-best.pop-in { animation: pop-in 0.6s cubic-bezier(.2, 1.6, .4, 1) both, shine 1.6s linear infinite; }
 @keyframes shine { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 @keyframes pop-in { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -552,9 +563,12 @@ body[data-stage="5"] #mascot .m-hachimaki, body[data-stage="6"] #mascot .m-hachi
 
 /* 動き。「ひかえめ」ではすべて止める */
 #mascot.jump { animation: jump 0.5s; }
+#mascot.nod { animation: wear-nod 0.5s; }
 #mascot.spin { animation: spin-jump 0.7s; }
 #mascot.slump { animation: slump 0.7s; }
 @keyframes jump { 40% { transform: translateY(-28px) scale(1.05, 0.95); } }
+/* 結果画面の着せ替えで頭が上の文・ボタンに重なるときは、上へ飛び出さない動きに替える */
+@keyframes wear-nod { 40% { transform: scale(1.02, 0.92); } }
 /* 31回目：回転ジャンプを「横向きに一回転」に（持ち主 10/24 の選択）。それまでの足もとを中心にした rotate(360deg) は、
    回っている途中（90度・270度）に右と下へ大きく回り込み、0.7秒ほど画面の外へ出ていた（29回目に2倍にしたときから）。
    縦の軸で回る rotateY なら横幅が縮んで戻るだけ。ただし立ったまま跳ねるので、跳ねる高さ 34px・1.1倍のままだと頂点で帯から約23px 出た＝
@@ -563,9 +577,9 @@ body[data-stage="5"] #mascot .m-hachimaki, body[data-stage="6"] #mascot .m-hachi
    80% と 100% を同じ姿勢にして、巻き戻りの回転を無くした */
 @keyframes spin-jump { 40% { transform: translateY(-20px) rotateY(180deg) scale(1.02); } 80%, 100% { transform: translateY(0) rotateY(360deg) scale(1); } }
 @keyframes slump { 30% { transform: scale(1.08, 0.82); } 55% { transform: rotate(-6deg); } 75% { transform: rotate(5deg); } }
-body[data-stage="3"] #mascot:not(.jump):not(.spin):not(.slump):not(.evolve), body[data-stage="4"] #mascot:not(.jump):not(.spin):not(.slump):not(.evolve),
-body[data-stage="5"] #mascot:not(.jump):not(.spin):not(.slump):not(.evolve), body[data-stage="6"] #mascot:not(.jump):not(.spin):not(.slump):not(.evolve) { animation: dance 0.6s ease-in-out infinite alternate; }
-#mascot[data-mood="festival"]:not(.jump):not(.spin):not(.slump):not(.evolve) { animation: dance 0.3s ease-in-out infinite alternate; }
+body[data-stage="3"] #mascot:not(.jump):not(.nod):not(.spin):not(.slump):not(.evolve), body[data-stage="4"] #mascot:not(.jump):not(.nod):not(.spin):not(.slump):not(.evolve),
+body[data-stage="5"] #mascot:not(.jump):not(.nod):not(.spin):not(.slump):not(.evolve), body[data-stage="6"] #mascot:not(.jump):not(.nod):not(.spin):not(.slump):not(.evolve) { animation: dance 0.6s ease-in-out infinite alternate; }
+#mascot[data-mood="festival"]:not(.jump):not(.nod):not(.spin):not(.slump):not(.evolve) { animation: dance 0.3s ease-in-out infinite alternate; }
 body[data-motion="low"] #mascot, body[data-motion="low"] #mascot * { animation: none !important; }
 @keyframes dance { from { transform: rotate(-8deg); } to { transform: rotate(8deg) translateY(-6px); } }
 /* 腕の回転の中心＝肩（絵の座標で 左 50,148／右 110,148）。69回目：左腕にちょうちんを持たせたので、腕の形の箱（fill-box）だと
@@ -750,6 +764,36 @@ input[type="radio"], input[type="checkbox"] { transform: scale(1.3); margin-righ
    ずらしは弾みが戻る 18% までに 0 へ（倍率と同じ割合で戻るので、その間も左の端は動かない）。止まった姿は前と同じ。
    段階の帯（.shout.stage）も帯でない大きな文字も同じ箱・同じ動き（どちらも 360px で左へ 6.4px 出ていた＝52回目の測定）。
    右へは広がる分が増えるが、右はハッピーの側で画面の中。関数の並びはどの時刻も translate → scale でそろえる */
+/* 79回目：結果画面の「パーフェクト！」（持ち主「もっと大きく・お祭り感のある字で・赤い帯の縦幅を縮めて・左に字、右にハッピー」）。
+   結果画面のあいだは出しっぱなし（.stay・前は 1.9秒で消えて帯がハッピーだけになっていた）。帯は結果画面のときだけ低く（:root.on-result）、
+   字は帯の縦の真ん中に、金のグラデーションに濃い縁・少し傾け、縦に 1.32倍（お祭りの看板の字）。
+   書体は Dela Gothic One（SIL OFL 1.1・fonts/OFL-DelaGothicOne.txt）を「パーフェクト！」の7字だけに絞って同梱（1.4KB）。
+   ほかの字・読めないときは今までの書体へ戻る。遊ぶ画面の帯と大きな文字は変えない。
+   帯 132px はハッピー（今の大きさ）の背より低い＝結果画面だけ、踊り・着せ替えのジャンプ・進化の光りで頭が帯の上へ出るのを許す
+   （帯を低くしても、ハッピーは小さくしない）。出る分は --dock-over として（ジャンプは幅に依らず 28px 上がる＝小さいハッピーほど割合が大きい。e2e で測った要る高さ＝幅 88・96・132・150px で 137.3・146.3・185.9・211.7px→ 幅×1.25＋32px で全部を 4.7px 以上の余裕で覆う）
+   ページの下の余白に足す＝いちばん下まで送ると、ボタンはハッピーの頭より上に来る */
+@font-face { font-family: "DelaGothicOne-perfect"; src: url("fonts/DelaGothicOne-perfect.woff2") format("woff2"); font-display: swap; }
+:root.on-result { --dock-h: 132px; --dock-over: max(0px, calc(var(--mascot-w) * 1.25 + 32px - var(--dock-h))); }
+:root.on-result .shout.stay {
+  /* 縦は、帯の上の端の目印（「▼ 下に つづきがあるよ」・上から約30px）の下の空きの真ん中（帯の真ん中から 15px 下） */
+  top: calc(50% + 15px); translate: 0 -50%; rotate: -4deg; scale: 1 1.32; white-space: nowrap; line-height: 1.05; letter-spacing: -0.1em;
+  font-family: "DelaGothicOne-perfect", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; font-weight: 900;
+  /* 字の箱の高さ（傾き・縦 1.32倍を入れて）は字の大きさの約2.4倍＝帯から目印の分 44px を引いた高さに入る大きさが上限（PC 幅で 48px だと目印にかかった） */
+  font-size: min(clamp(1.8rem, 8vw, 3rem), calc((var(--dock-h) - 44px) / 2.4));
+  color: #ffd23f; text-shadow: none;
+  background: linear-gradient(180deg, #fff6c2 0%, #ffd23f 55%, #f0a500 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 0 #3a0d1c) drop-shadow(0 -2px 0 #3a0d1c) drop-shadow(2px 0 0 #3a0d1c) drop-shadow(-2px 0 0 #3a0d1c) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.45));
+}
+/* 字の幅は1字 1em（7字・字間 -0.1em＝6.3em）＝ハッピーの左の箱（帯の幅 − 左右の余白 16px − ハッピーの幅と右の余白）に1行で入る大きさ */
+@supports (width: 1cqw) {
+  :root.on-result .shout.stay { font-size: min(3rem, calc((100cqw - var(--mascot-r) - var(--mascot-w) - 16px) / 6.3), calc((var(--dock-h) - 44px) / 2.4)); }
+}
+/* 出だしは小さい所から等倍へ（弾みで大きくしない＝左の余白の外へ出ない）。そのあとは消さない */
+.shout.stay.on { animation: shout-stay 0.35s ease-out forwards; }
+@keyframes shout-stay { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+body[data-motion="low"] .shout.stay.on { animation: none; opacity: 1; }
+/* 端末の「動きを減らす」設定でも、出だしの拡大は出さない（アプリの設定が「ふつう」のままでも） */
+@media (prefers-reduced-motion: reduce) { .shout.stay.on { animation: none; opacity: 1; } }
 @keyframes shout { 0% { transform: translate(calc(7.5% - 8px), 0) scale(0.3); opacity: 0; } 10% { transform: translate(calc(7.5% - 8px), 0) scale(1.15); opacity: 1; } 18% { transform: translate(0, 0) scale(1); } 88% { opacity: 1; } 100% { opacity: 0; transform: translate(0, -10px) scale(1); } }
 
 /* フラッシュ（薄く、一瞬だけ） */

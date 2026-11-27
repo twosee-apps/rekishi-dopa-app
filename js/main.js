@@ -193,6 +193,19 @@ function setThinking(on) {
 // 考えている間＝帯に隠れている選択肢の数（選び終えたら「こたえる」）、答えたあと＝「つぎへ」、結果画面＝「タイトルへ」が隠れているか。
 // 大きな文字（帯の中の上）が出ている間は出さない
 let moreRaf = 0;
+// 中身が見えている下の端（画面の上からの位置）＝ふだんは下の帯の上の端。79回目：結果画面だけは、ハッピーの頭が帯の上へ出る分
+// （ページの下の余白に足した --dock-over＝#app の下の余白から帯の高さと 24px を引いた分）だけ上。目印を出す判定と押したときの止まる所で同じ線を使う
+function contentBottom() {
+  const top = $('dock').getBoundingClientRect().top;
+  if (!document.documentElement.classList.contains('on-result')) return top;
+  return top - Math.max(0, parseFloat(getComputedStyle($('app')).paddingBottom) - $('dock').offsetHeight - 24);
+}
+function resultDockTop() {
+  const dockEl = $('dock');
+  const dockH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h'));
+  const safeBottom = Math.max(0, dockEl.clientHeight - dockEl.firstElementChild.clientHeight);
+  return !Number.isNaN(dockH) ? dockEl.getBoundingClientRect().bottom - dockH - safeBottom : dockEl.getBoundingClientRect().top;
+}
 let moreTarget = null; // 68回目：目印を押したときに、帯の上まで出す要素
 function updateMoreHint() {
   const h = $('more-hint');
@@ -200,8 +213,10 @@ function updateMoreHint() {
   moreTarget = null;
   const play = $('screen-play').classList.contains('active');
   const result = $('screen-result').classList.contains('active');
-  if ((play || result) && !$('shout').classList.contains('on')) {
-    const dockTop = $('dock').getBoundingClientRect().top;
+  // 79回目：結果画面で出したままの「パーフェクト！」（.stay）は帯の縦の真ん中＝上の端の目印とは重ならないので、目印も出す
+  const sh = $('shout').classList;
+  if ((play || result) && (!sh.contains('on') || sh.contains('stay'))) {
+    const dockTop = contentBottom(); // 結果画面は、ハッピーの頭が帯の上へ出る分も「隠れている」に数える（押したときの止まる所と同じ線）
     const below = (e) => e && !e.hidden && e.getClientRects().length > 0 && e.getBoundingClientRect().bottom > dockTop + 4;
     if (play && !answered) {
       const hidden = [...$('answer-area').querySelectorAll('.opt:not(:disabled)')].filter(below);
@@ -214,8 +229,13 @@ function updateMoreHint() {
         moreTarget = $('btn-submit');
       }
     } else if (below(play ? $('btn-next') : $('btn-home'))) {
-      text = '▼ 下に つづきがあるよ';
-      moreTarget = play ? $('btn-next') : $('btn-home');
+      const target = play ? $('btn-next') : $('btn-home');
+      // 結果画面に入った直後は帯の高さが 188px→132px へ縮む途中なので、戻り終えた帯の上の端で比べる
+      const dockRealTop = !play ? resultDockTop() : $('dock').getBoundingClientRect().top;
+      // 結果画面でボタン全体が帯より上に見えているときは、押すと上へ出す動きに合わせた文言にする
+      const hiddenUnderDock = play || target.getBoundingClientRect().bottom > dockRealTop;
+      text = hiddenUnderDock ? '▼ 下に つづきがあるよ' : '▼ ボタンを上に出す';
+      moreTarget = target;
     }
   }
   if (h.textContent !== text) h.textContent = text;
@@ -225,7 +245,7 @@ function updateMoreHint() {
 $('more-hint').addEventListener('click', () => {
   // 70回目：出ていない目印・画面を切り替えたあとの古い行き先では動かさない
   if (!moreTarget || !moreTarget.isConnected || !$('more-hint').classList.contains('show')) return;
-  const over = moreTarget.getBoundingClientRect().bottom + 28 - $('dock').getBoundingClientRect().top;
+  const over = moreTarget.getBoundingClientRect().bottom + 28 - contentBottom();
   if (over > 0) window.scrollTo({ top: window.scrollY + over, behavior: store.settings.motion === 'low' ? 'auto' : 'smooth' });
 });
 const scheduleMoreHint = () => {
@@ -237,6 +257,16 @@ const scheduleMoreHint = () => {
 };
 addEventListener('scroll', scheduleMoreHint, { passive: true });
 addEventListener('resize', scheduleMoreHint);
+$('dock').addEventListener('transitionend', (e) => {
+  if (e.target === $('dock') && e.propertyName === 'height') {
+    if ($('screen-result').classList.contains('active')) clearMascotStaticOverlap();
+    scheduleMoreHint();
+  }
+});
+$('screen-result').addEventListener('animationend', (e) => {
+  if (e.target === $('screen-result')) clearMascotStaticOverlap();
+  scheduleMoreHint();
+});
 
 let units = [];
 let unit = null; // { id, title, festival, questions }
@@ -305,7 +335,10 @@ function placeMascot(onTitle) {
 function show(id) {
   // 遊ぶ画面を離れたら、解説を出している間の見張りと待たせていた動きも外す（Sol 11-21d 低）
   if (id !== 'screen-play') { setThinking(false); setMissed(false); dropReveal(); }
+  cancelAnim($('mascot'));
+  $('mascot').classList.remove('jump', 'nod', 'spin', 'slump', 'evolve');
   placeMascot(id === 'screen-title');
+  document.documentElement.classList.toggle('on-result', id === 'screen-result'); // 79回目：結果画面のときだけ帯を低く（style.css）
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === id);
   scheduleMoreHint();
 }
@@ -529,7 +562,7 @@ function clearEffects() {
   clearTimeout(sayTimer);
   fxLater.clear();
   const s = $('shout');
-  s.classList.remove('on');
+  s.classList.remove('on', 'stay'); // 79回目：結果画面で出したままの印（stay）も外す
   s.textContent = '';
   $('mascot-say').classList.remove('show');
   for (const p of document.querySelectorAll('.score-pop')) p.remove();
@@ -577,16 +610,28 @@ function shout(text, kind = '') {
       s.append(el('span', 'nw', seg));
     });
   });
-  const widest = Math.max(...[...s.querySelectorAll('.nw')].map((x) => x.offsetWidth));
-  if (widest > s.clientWidth && s.clientWidth > 0) s.style.fontSize = `${(parseFloat(getComputedStyle(s).fontSize) * s.clientWidth / widest) * 0.97}px`;
+  fitShout(s);
   void s.offsetWidth;
   s.classList.add('on');
   updateMoreHint();
   clearTimeout(shoutTimer);
+  // 79回目：結果画面の「パーフェクト！」（kind に stay）は消さずに出したまま（画面を離れるときに clearEffects が消す）。
+  // 同梱の書体は最初に使うときに読む＝読めたら、その書体の幅で入れ直す（読む前の書体の幅で測ると、読んだあと帯の幅からはみ出しうる）
+  if (kind.includes('stay')) {
+    document.fonts?.load('1em "DelaGothicOne-perfect"', text).then(() => {
+      if (s.classList.contains('stay') && s.classList.contains('on')) { s.style.fontSize = ''; fitShout(s); }
+    }, () => {});
+    return;
+  }
   shoutTimer = setTimeout(() => {
     s.classList.remove('on');
     updateMoreHint();
   }, ms);
+}
+// 帯の幅に入らない長い語は、字を少し縮める（大きな文字の上限はそのまま）
+function fitShout(s) {
+  const widest = Math.max(...[...s.querySelectorAll('.nw')].map((x) => x.offsetWidth));
+  if (widest > s.clientWidth && s.clientWidth > 0) s.style.fontSize = `${(parseFloat(getComputedStyle(s).fontSize) * s.clientWidth / widest) * 0.97}px`;
 }
 
 // 白く光る（ひかえめでは出さない）
@@ -1254,11 +1299,21 @@ function showFeedback(q, ok, gained, response) {
   $('live').textContent = `${main} ${sub}${ok && lastBonus ? `（タイムボーナス +${lastBonus}）` : ''}。${sol.textContent}。${q.explanation}`;
 }
 
+const animTimers = new WeakMap();
+function cancelAnim(node) {
+  const map = animTimers.get(node);
+  if (!map) return;
+  for (const id of map.values()) clearTimeout(id);
+  map.clear();
+}
 function restartAnim(node, cls, ms) {
+  let map = animTimers.get(node);
+  if (!map) { map = new Map(); animTimers.set(node, map); }
+  clearTimeout(map.get(cls));
   node.classList.remove(cls);
   void node.offsetWidth;
   node.classList.add(cls);
-  setTimeout(() => node.classList.remove(cls), ms);
+  map.set(cls, setTimeout(() => { node.classList.remove(cls); map.delete(cls); }, ms));
 }
 
 // 77回目：答えたあと画面が下へ動く回は、ハッピーの動き（jump・spin）と花丸のはんこを動き終わるまで待たせる。
@@ -1477,6 +1532,142 @@ function revengeMiss() {
 
 // ---------- 結果 ----------
 
+function boxesOverlap(a, b) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+// 結果画面のマスコット表示パーツ矩形（静止状態または指定の拡縮・縦移動後の姿）を、線幅マージン込みで取得する
+function mascotPartRects(m, sx = 1, sy = 1, dy = 0) {
+  const prevAnim = m.style.getPropertyValue('animation');
+  const prevAnimPri = m.style.getPropertyPriority('animation');
+  const prevTr = m.style.getPropertyValue('transform');
+  const prevTrPri = m.style.getPropertyPriority('transform');
+  m.style.setProperty('animation', 'none', 'important');
+  m.style.setProperty('transform', 'none', 'important');
+  const mr = m.getBoundingClientRect();
+  const cx = mr.left + mr.width / 2;
+  const cy = mr.bottom;
+  const svg = m.querySelector('svg');
+  const vb = svg?.viewBox?.baseVal;
+  const scale = vb && vb.width ? mr.width / vb.width : 1;
+  const padMul = Math.max(sx, sy);
+  const rects = [];
+  for (const e of m.querySelectorAll('svg path, svg circle, svg ellipse, svg rect, svg polygon, svg polyline, svg line')) {
+    if (e.closest('defs, clipPath, mask, [hidden]') || !e.getClientRects().length) continue;
+    const cs = getComputedStyle(e);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) <= 0.05) continue;
+    if (cs.fill === 'none' && cs.stroke === 'none') continue;
+    const b = e.getBoundingClientRect();
+    if (b.width <= 0 && b.height <= 0) continue;
+    const sw = cs.stroke && cs.stroke !== 'none' ? parseFloat(cs.strokeWidth) || 0 : 0;
+    const pad = sw > 0 ? Math.ceil((sw * scale * padMul) / 2) : 0;
+    rects.push({
+      left: cx - (cx - b.left) * sx - pad,
+      right: cx + (b.right - cx) * sx + pad,
+      top: cy - (cy - b.top) * sy + dy - pad,
+      bottom: cy - (cy - b.bottom) * sy + dy + pad,
+    });
+  }
+  if (prevAnim) m.style.setProperty('animation', prevAnim, prevAnimPri);
+  else m.style.removeProperty('animation');
+  if (prevTr) m.style.setProperty('transform', prevTr, prevTrPri);
+  else m.style.removeProperty('transform');
+  return rects;
+}
+
+// 結果画面の可視テキストとボタンの配置矩形（fadein の一時的な縦ずれ補正後）を取得する
+function resultProtRawBoxes() {
+  const sr = $('screen-result');
+  const srTr = getComputedStyle(sr).transform;
+  const ty = srTr && srTr !== 'none' && typeof DOMMatrixReadOnly === 'function' ? new DOMMatrixReadOnly(srTr).m42 : 0;
+  const boxes = [];
+  for (const node of document.querySelectorAll('#result-evo-text, #result-near, #result-best, #result-weak-note')) {
+    if (node.hidden || getComputedStyle(node).display === 'none' || !node.getClientRects().length) continue;
+    const rg = document.createRange();
+    rg.selectNodeContents(node);
+    for (const r of rg.getClientRects()) {
+      if (r.width > 0 && r.bottom - ty > 0) {
+        boxes.push({ left: r.left, right: r.right, top: r.top - ty, bottom: r.bottom - ty });
+      }
+    }
+  }
+  for (const node of document.querySelectorAll('#screen-result.active button')) {
+    if (node.hidden || getComputedStyle(node).display === 'none' || !node.getClientRects().length) continue;
+    const r = node.getBoundingClientRect();
+    if (r.bottom - ty > 0) boxes.push({ left: r.left, right: r.right, top: r.top - ty, bottom: r.bottom - ty });
+  }
+  return boxes;
+}
+
+// 静止状態の装飾・パーツと結果文・ボタンの重なりを解消する最小量＋8px のスクロール量を求める（重なり無ければ 0）
+function computeStaticOverlapDelta(parts, rawBoxes, dockTop, maxDelta) {
+  if (!parts.length || !rawBoxes.length) return 0;
+  const step = (d) => {
+    let hit = false;
+    let nextD = d;
+    for (const b of rawBoxes) {
+      const bt = b.top - d;
+      const bb = b.bottom - d;
+      if (bt >= dockTop || bb <= 0) continue;
+      const vis = { left: b.left, right: b.right, top: Math.max(bt, 0), bottom: Math.min(bb, dockTop) };
+      if (vis.bottom <= vis.top) continue;
+      for (const a of parts) {
+        if (boxesOverlap(a, vis)) {
+          hit = true;
+          nextD = Math.max(nextD, b.bottom - a.top);
+        }
+      }
+    }
+    return { hit, nextD };
+  };
+  const first = step(0);
+  if (!first.hit) return 0;
+  let d = first.nextD;
+  for (let i = 0; i < 20; i++) {
+    const r = step(d);
+    if (!r.hit) break;
+    d = Math.max(d + 1, r.nextD);
+  }
+  let target = d + 8;
+  for (let i = 0; i < 10; i++) {
+    const r = step(target);
+    if (!r.hit) break;
+    target = Math.max(target + 1, r.nextD + 8);
+  }
+  return Math.min(Math.ceil(target), Math.max(0, maxDelta));
+}
+
+// 結果画面でハッピーの静止装飾・パーツが上の文やボタンに重なるときだけ、重なりが解消する最小量＋8px 上へ逃がす
+function clearMascotStaticOverlap() {
+  if (!$('screen-result').classList.contains('active')) return 0;
+  const dockTop = resultDockTop();
+  const rawBoxes = resultProtRawBoxes();
+  if (!rawBoxes.length) return 0;
+  const parts = mascotPartRects($('mascot'));
+  const maxDelta = Math.max(0, document.documentElement.scrollHeight - innerHeight - window.scrollY);
+  const delta = computeStaticOverlapDelta(parts, rawBoxes, dockTop, maxDelta);
+  if (delta > 0) {
+    window.scrollBy({ top: delta, behavior: 'instant' });
+    updateMoreHint();
+  }
+  return delta;
+}
+
+// 結果画面で「いま着る」を押して跳ねたとき、帯の上に見えている結果の文やボタンに頭部が重なるかを測る
+function wearJumpOverlaps() {
+  const m = $('mascot');
+  const dockTop = resultDockTop();
+  const boxes = [];
+  for (const b of resultProtRawBoxes()) {
+    if (b.top >= dockTop || b.bottom <= 0) continue;
+    const vis = { left: b.left, right: b.right, top: Math.max(b.top, 0), bottom: Math.min(b.bottom, dockTop) };
+    if (vis.bottom > vis.top) boxes.push(vis);
+  }
+  if (!boxes.length) return false;
+  const rects = mascotPartRects(m, 1.05, 0.95, -28);
+  return rects.some((a) => boxes.some((b) => boxesOverlap(a, b)));
+}
+
 function finish() {
   // にがて問題モードは問題数が少ないので、ベスト記録には入れない
   const rkey = recordKey(unit.id, difficulty());
@@ -1569,7 +1760,11 @@ function finish() {
         x.replaceChildren(phrase(x === wb ? '着たよ！' : 'いま着る'));
       }
       setMood('happy');
-      restartAnim($('mascot'), 'jump', 700);
+      clearMascotStaticOverlap();
+      const anim = wearJumpOverlaps() ? 'nod' : 'jump';
+      cancelAnim($('mascot'));
+      $('mascot').classList.remove('jump', 'nod', 'spin', 'slump', 'evolve');
+      restartAnim($('mascot'), anim, anim === 'nod' ? 500 : 700);
     });
     li.append(wb);
     ul.appendChild(li);
@@ -1599,11 +1794,13 @@ function finish() {
   const wn = $('result-weak-note');
   wn.hidden = !kept;
   wn.replaceChildren(phrase(`リベンジで正解した${kept}問は、にがて問題に残るよ。次にまた正解できたら外れるよ。`));
-  if (rank === 'S') shout('パーフェクト！', 'tier4');
   setMood(rank === 'C' && run.stage < MAX_STAGE ? 'happy' : 'festival');
   $('btn-again').textContent = review && weakLeft ? 'にがて問題をもう一度' : 'もう一度';
   $('btn-again').dataset.review = review && weakLeft ? '1' : '';
   show('screen-result');
+  window.scrollTo(0, 0); // 78回目：結果は一番上から（わけは下のフォーカスの所）
+  // 79回目：結果画面の帯（低くなった後）の幅で大きさを決めるので show のあとに出す。結果画面のあいだは消さない
+  if (rank === 'S') shout('パーフェクト！', 'tier4 stay');
   fx.cut(); // 結果の箱の中に残っている問題の画面の粒子をすぐ消す
   restartAnim(badge, 'stamp', 700);
   restartAnim(rk, 'stamp', 700);
@@ -1616,7 +1813,12 @@ function finish() {
     if (best) celebrateBest();
   }), EVO_SCENE_DELAY);
   else if (best) celebrateBest();
-  $('btn-again').focus();
+  // 78回目：結果は一番上（「〇〇祭り達成！」とランク）から見せる。前は5問目の解説で「結果を見る」まで下げた
+  // スクロールを引き継ぎ、もう一度ボタンへのフォーカスでも下へ寄って、見出しとランクが画面の上に切れていた。
+  // フォーカスは見出しに置く＝下の帯に隠れたボタンにフォーカスが残らず、Tab で画面の順にボタンへ進む。
+  // 読み上げは見出しから。スクロールはしない（11/1 の「次の問題は一番上から」と同じ考え）
+  $('result-title').focus({ preventScroll: true });
+  clearMascotStaticOverlap();
 }
 
 // 進化の場面を閉じたあと：帯のハッピー（もう新しい姿）が光って1回ふくらみ、紙吹雪。
@@ -1689,7 +1891,7 @@ function closeEvoScene() {
   evoDlg.close();
   const f = evoAfterClose;
   evoAfterClose = null;
-  $('btn-again').focus();
+  $('result-title').focus({ preventScroll: true }); // 78回目：進化の場面を閉じても、見ていた結果の位置から動かさない（フォーカスは結果の見出しへ）
   if (f) f();
 }
 
